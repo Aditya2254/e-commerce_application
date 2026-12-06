@@ -19,7 +19,7 @@ import java.util.NoSuchElementException;
  * Controller for handling product image operations.
  */
 @RestController
-@RequestMapping("/api/products")
+@RequestMapping("/products")
 public class ProductImageController {
 
     private final ProductImageService imageService;

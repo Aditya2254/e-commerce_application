@@ -82,7 +82,7 @@ public class ProductController {
      * @param product Product to add
      * @return Success response with the added product
      */
-    @PostMapping(path = "/api/products")
+    @PostMapping(path = "/products")
     public ResponseEntity<CustomResponse> addProduct(@RequestBody Product product) {
         Product savedProduct = productService.saveProduct(product);
         return buildCustomResponse("Product added successfully", savedProduct, HttpStatus.CREATED);
@@ -94,7 +94,7 @@ public class ProductController {
      * @param id Product ID
      * @return Success response
      */
-    @DeleteMapping(path = "/api/products/{id}")
+    @DeleteMapping(path = "/products/{id}")
     public ResponseEntity<CustomResponse> deleteProduct(@PathVariable Long id) {
         try {
             productService.deleteProduct(id);
@@ -111,13 +111,15 @@ public class ProductController {
      * @param request Stock update request
      * @return Updated product
      */
-    @PutMapping("/api/products/{id}/stock")
+    @PutMapping("/products/{id}/stock")
     public ResponseEntity<Product> updateStock(@PathVariable Long id, @RequestBody StockUpdateRequest request) {
         try {
             Product updatedProduct = productService.updateStock(id, request.getStock());
             return ResponseEntity.ok(updatedProduct);
         } catch (ProductNotFoundException e) {
             return ResponseEntity.notFound().build();
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
         }
     }
 
@@ -127,7 +129,7 @@ public class ProductController {
      * @param request Inventory reservation request
      * @return Success response
      */
-    @PostMapping("/api/products/reserve")
+    @PostMapping("/products/reserve")
     public ResponseEntity<CustomResponse> reserveInventory(@RequestBody InventoryReservationRequest request) {
         if (request.items().isEmpty()) {
             return buildCustomResponse("No items to reserve", HttpStatus.BAD_REQUEST);
@@ -156,7 +158,7 @@ public class ProductController {
      * @param request Inventory rollback request
      * @return Success response
      */
-    @PostMapping("/api/products/rollback")
+    @PostMapping("/products/rollback")
     public ResponseEntity<CustomResponse> rollbackInventory(@RequestBody InventoryReservationRequest request) {
         if (request.items().isEmpty()) {
             return buildCustomResponse("No items to rollback", HttpStatus.BAD_REQUEST);

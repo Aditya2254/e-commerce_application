@@ -2,6 +2,8 @@
 
 This document provides information on how to use the product images feature in the e-commerce application.
 
+Use the gateway paths shown below when running the full stack. Product Service itself listens on port `8000` and uses `/products/...` paths directly; the gateway exposes them under `/api/products/...`.
+
 ## Overview
 
 The product images feature allows you to:
@@ -10,6 +12,8 @@ The product images feature allows you to:
 - Delete images from a product
 - Set a specific image as the primary image for a product
 - Retrieve products with their associated images
+
+The `url` in each image response is generated from `app.images.s3.public-base-url` when configured; otherwise the service attempts to create a presigned URL. Treat it as the authoritative URL rather than constructing object keys yourself.
 
 ## API Endpoints
 
@@ -28,7 +32,7 @@ Retrieves all images for a specific product.
 [
   {
     "id": 1,
-    "url": "https://localhost:9000/product-images/products/1/image1.jpg",
+    "url": "<generated-image-url>",
     "primary": true,
     "orderIndex": 0,
     "contentType": "image/jpeg",
@@ -38,7 +42,7 @@ Retrieves all images for a specific product.
   },
   {
     "id": 2,
-    "url": "https://localhost:9000/product-images/products/1/image2.jpg",
+    "url": "<generated-image-url>",
     "primary": false,
     "orderIndex": 1,
     "contentType": "image/jpeg",
@@ -68,7 +72,7 @@ Uploads one or more images for a specific product.
   "images": [
     {
       "id": 3,
-      "url": "https://localhost:9000/product-images/products/1/image3.jpg",
+      "url": "<generated-image-url>",
       "primary": false,
       "orderIndex": 2,
       "contentType": "image/jpeg",
@@ -107,7 +111,7 @@ Sets a specific image as the primary image for a product.
 ```json
 {
   "id": 2,
-  "url": "https://localhost:9000/product-images/products/1/image2.jpg",
+  "url": "<generated-image-url>",
   "primary": true,
   "orderIndex": 1,
   "contentType": "image/jpeg",
@@ -122,7 +126,7 @@ Sets a specific image as the primary image for a product.
 #### Get All Products with Images
 
 ```
-GET /products/with-images
+GET /api/products/with-images
 ```
 
 Retrieves all products with their associated images.
@@ -152,7 +156,7 @@ Retrieves all products with their associated images.
     "1": [
       {
         "id": 1,
-        "url": "https://localhost:9000/product-images/products/1/image1.jpg",
+        "url": "<generated-image-url>",
         "primary": true,
         "orderIndex": 0,
         "contentType": "image/jpeg",
@@ -164,7 +168,7 @@ Retrieves all products with their associated images.
     "2": [
       {
         "id": 2,
-        "url": "https://localhost:9000/product-images/products/2/image2.jpg",
+        "url": "<generated-image-url>",
         "primary": true,
         "orderIndex": 0,
         "contentType": "image/jpeg",
@@ -180,7 +184,7 @@ Retrieves all products with their associated images.
 #### Get Product with Images
 
 ```
-GET /products/{id}/with-images
+GET /api/products/{id}/with-images
 ```
 
 Retrieves a specific product with its associated images.
@@ -199,7 +203,7 @@ Retrieves a specific product with its associated images.
   "images": [
     {
       "id": 1,
-      "url": "https://localhost:9000/product-images/products/1/image1.jpg",
+      "url": "<generated-image-url>",
       "primary": true,
       "orderIndex": 0,
       "contentType": "image/jpeg",
@@ -234,7 +238,7 @@ fetch('/api/products/1/images', {
 
 ```javascript
 // Using fetch API
-fetch('/products/1/with-images')
+fetch('/api/products/1/with-images')
 .then(response => response.json())
 .then(data => {
   // Display product details
@@ -242,11 +246,11 @@ fetch('/products/1/with-images')
   document.getElementById('product-name').textContent = product.name;
   document.getElementById('product-description').textContent = product.description;
   document.getElementById('product-price').textContent = `$${product.price}`;
-  
+
   // Display product images
   const imagesContainer = document.getElementById('product-images');
   imagesContainer.innerHTML = '';
-  
+
   // Find primary image to display first
   const primaryImage = data.images.find(img => img.primary);
   if (primaryImage) {
@@ -255,7 +259,7 @@ fetch('/products/1/with-images')
     imgElement.classList.add('primary-image');
     imagesContainer.appendChild(imgElement);
   }
-  
+
   // Display other images
   data.images.filter(img => !img.primary).forEach(img => {
     const imgElement = document.createElement('img');
@@ -275,9 +279,9 @@ The product images feature uses AWS S3 or compatible storage (like MinIO) for st
 # App image storage configuration
 app.images.s3.bucket=product-images
 app.images.s3.region=ap-south-1
-app.images.s3.endpoint=http://minio.minio:9000
+app.images.s3.endpoint=http://minio:9000
 app.images.s3.path-style-access=true
-app.images.s3.public-base-url=https://localhost:9000/product-images/
+app.images.s3.public-base-url=http://localhost:9000/product-images
 app.images.s3.signed-url-ttl=900s
 
 # Spring file upload limits
@@ -288,3 +292,5 @@ spring.servlet.multipart.max-request-size=50MB
 AWS credentials should be provided via environment variables:
 - `AWS_ACCESS_KEY_ID`
 - `AWS_SECRET_ACCESS_KEY`
+
+In Compose, `minio` is the service hostname. The public base URL is different: it must be reachable by the client loading the returned image URL. The example uses the host-published MinIO endpoint. Product Service creates the bucket and applies a public-read policy to its objects at startup; do not store private images in this bucket.

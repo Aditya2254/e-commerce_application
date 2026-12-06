@@ -9,16 +9,15 @@ import com.aditya2254.ecommerceapp.ordersservice.dto.ProductDTO;
 import com.aditya2254.ecommerceapp.ordersservice.entity.CartItems;
 import com.aditya2254.ecommerceapp.ordersservice.entity.Orders;
 import com.aditya2254.ecommerceapp.ordersservice.entity.OrderItems;
+import com.aditya2254.ecommerceapp.ordersservice.repositories.OrderRepository;
 import com.aditya2254.ecommerceapp.ordersservice.services.OrderService;
 import feign.FeignException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.beans.factory.annotation.Value;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -33,9 +32,10 @@ public class OrderController {
     OrderService orderService;
 
     @Autowired
-    private ObjectMapper objectMapper;
-    @Autowired
-    private OrdersRepository ordersRepository;
+    private OrderRepository orderRepository;
+
+    @Value("${app.features.async-orders:true}")
+    private boolean asyncOrdersEnabled;
 
     @PostMapping(path = "/cart/remove")
     public ResponseEntity<CustomResponse> removeFromCart(
@@ -104,7 +104,7 @@ public ResponseEntity<List<CartItems>> getCartItems(@RequestHeader("X-User-ID") 
             List<OrderItems> orderItems;
             List<OrderItemRequest> lstRequestItems = new java.util.ArrayList<>();
                     try{
-                        if(request.getItems().isEmpty()){   //if the items are empty, take it from cart
+                        if(request.getItems() == null || request.getItems().isEmpty()){   //if the items are empty, take it from cart
                             List<CartItems> cartItems = orderService.getCartItems(userId);
                             if(cartItems.isEmpty()){
                                 return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(toResponse(null, "failed", "Cart is empty"));
@@ -134,49 +134,51 @@ public ResponseEntity<List<CartItems>> getCartItems(@RequestHeader("X-User-ID") 
                         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(toResponse(null, "failed", "An unexpected error occurred: " + e.getMessage()));
                     }
 
-        // 2. Reserve inventory
-        InventoryReservationRequest reservationRequest = new InventoryReservationRequest(
-                orderItems.stream().collect(Collectors.toMap( OrderItems::getProductId, OrderItems::getQuantity))
-        );
+        if (orderItems.stream().anyMatch(item -> item.getProductId() == null
+                || item.getProductId() <= 0 || item.getQuantity() == null || item.getQuantity() <= 0)) {
+            return ResponseEntity.badRequest().body(toResponse(null, "failed",
+                    "Product IDs and quantities must be positive"));
+        }
         try {
-            CustomResponse responseEntity = productClient.reserveInventory(reservationRequest);
-        } catch (FeignException e) {
-            String responseBody = e.contentUTF8();
-            CustomResponse<String> customResponse;
-            try {
-                customResponse = objectMapper.readValue(responseBody, new TypeReference<CustomResponse<String>>() {
-                });
-            } catch (JsonProcessingException ex) {
-                customResponse = new CustomResponse<>(responseBody.isEmpty() ? e.getMessage() : responseBody);
-            }
-            return ResponseEntity.status(e.status()).body(toResponse(null, "failed", customResponse.getMessage()));
+            orderItems.stream().collect(Collectors.toMap(
+                    OrderItems::getProductId, OrderItems::getQuantity, Math::addExact));
+        } catch (ArithmeticException exception) {
+            return ResponseEntity.badRequest().body(toResponse(null, "failed",
+                    "Combined product quantity exceeds the supported limit"));
         }
 
-        // 3. Create orders
-        Orders orders = orderService.createOrder(userId, orderItems, request.getShippingAddress(), request.getPaymentMethodId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(orders, "success","Order created successfully"));
+        // Async mode reserves stock from the orders.created.v1 consumer.
+        if (!asyncOrdersEnabled) {
+            InventoryReservationRequest reservationRequest = new InventoryReservationRequest(
+                    orderItems.stream().collect(Collectors.toMap(
+                            OrderItems::getProductId, OrderItems::getQuantity, Integer::sum))
+            );
+            try {
+                productClient.reserveInventory(reservationRequest);
+            } catch (FeignException e) {
+                String responseBody = e.contentUTF8();
+                return ResponseEntity.status(e.status()).body(toResponse(null, "failed",
+                        responseBody == null || responseBody.isBlank() ? e.getMessage() : responseBody));
+            }
+        }
+
+        Orders orders = orderService.createOrder(
+                userId, orderItems, request.getShippingAddress(), request.getPaymentMethodId(), asyncOrdersEnabled);
+
+        String message = asyncOrdersEnabled
+                ? "Order created and awaiting inventory reservation"
+                : "Order created successfully";
+        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(orders, "success", message));
     }
 
     @PutMapping(path = "/orders/modify")
     public ResponseEntity<OrderResponse> cancelOrder(
             @RequestBody Orders orders,
-            @RequestHeader("X-User-ID") String userId) throws Exception {
-
-        // Check if the order exists
-        Orders existingOrder = ordersRepository.findById(orders.getOrderId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
-        // Check if the user ID matches
-        if (!existingOrder.getUserId().equals(userId)) {
-            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(toResponse(null, "failed", "You are not authorized to modify this order"));
-        }
-        // Check if the order is already cancelled or completed
-        if (!"Active".equalsIgnoreCase(existingOrder.getStatus())) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(toResponse(existingOrder, "failed", "Order is already "+ existingOrder.getStatus()));
-        }
+            @RequestHeader("X-User-ID") String userId) {
 
         try{
-            Orders modifiedOrder =  orderService.modifyOrder(orders);
-            return ResponseEntity.status(HttpStatus .OK).body(toResponse(modifiedOrder, "success", "Order modified successfully"));
+            Orders modifiedOrder = orderService.modifyOrder(orders, userId, asyncOrdersEnabled);
+            return ResponseEntity.ok(toResponse(modifiedOrder, "success", "Order update accepted"));
         }catch (ResponseStatusException e){
             return ResponseEntity.status(e.getStatusCode()).body(toResponse(null, "failed", e.getReason()));
         }
@@ -185,12 +187,12 @@ public ResponseEntity<List<CartItems>> getCartItems(@RequestHeader("X-User-ID") 
 
     @GetMapping(path = "/orders")
     public ResponseEntity<List<Orders>> getOrders() {
-        return ResponseEntity.ok(ordersRepository.findAll());
+        return ResponseEntity.ok(orderRepository.findAll());
     }
 
     @GetMapping(path = "/orders/{id}")
     public ResponseEntity<Orders> getOrderById(@PathVariable("id") Long orderId) {
-        return ordersRepository.findById(orderId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
+        return orderRepository.findById(orderId).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     //create a get mapping for getting orderItems by orderId

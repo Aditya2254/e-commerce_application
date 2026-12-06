@@ -1,0 +1,1100 @@
+{
+  "info": {
+    "_postman_id": "8e379ac0-7ba9-42e5-bdb8-d78e4f5b657a",
+    "name": "E-commerce API - Automated Integration Suite",
+    "description": "End-to-end Postman suite for the local e-commerce stack. Import this collection and the companion E-commerce Local.postman_environment.json, select that environment, set testPassword to a password that meets the user-service policy, and run the collection in order. The suite creates a uniquely named test account and a temporary product; it stores their IDs and tokens in the selected environment. The async order folder exercises reserve/cancel and reserve/complete workflows through Kafka. Requires the full stack and a product/order-compatible database. Image upload is omitted because it requires a local file selection; image listing and product-with-images reads are covered.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "01 - Authentication and User",
+      "description": "Creates a fresh test identity, verifies login and refresh, checks the authenticated profile, and confirms protected routes reject an invalid token.",
+      "item": [
+        {
+          "name": "Register unique test user",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const stamp = Date.now();",
+                  "pm.environment.set('username', `postman_${stamp}`);",
+                  "pm.environment.set('email', `postman_${stamp}@example.test`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Registration returns 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Registration returns access and refresh tokens', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.refreshToken).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.environment.set('accessToken', body.accessToken);",
+                  "pm.environment.set('refreshToken', body.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"email\": \"{{email}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Unique username/email are generated before each run. Provide testPassword in the environment."
+          },
+          "response": []
+        },
+        {
+          "name": "Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Login returns 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Login returns both tokens', () => {",
+                  "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.refreshToken).to.be.a('string').and.not.empty;",
+                  "});",
+                  "pm.environment.set('accessToken', body.accessToken);",
+                  "pm.environment.set('refreshToken', body.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{username}}\",\n  \"password\": \"{{testPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Refresh access token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Refresh returns 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Refresh returns an access token', () => pm.expect(body.accessToken).to.be.a('string').and.not.empty);",
+                  "pm.environment.set('accessToken', body.accessToken);",
+                  "if (body.refreshToken) pm.environment.set('refreshToken', body.refreshToken);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/refresh",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "refresh"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get authenticated profile",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Profile returns 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Profile identifies the test user', () => {",
+                  "  pm.expect(body.username).to.eql(pm.environment.get('username'));",
+                  "  pm.expect(body.email).to.eql(pm.environment.get('email'));",
+                  "  pm.expect(body.roles).to.be.an('array');",
+                  "});",
+                  "pm.environment.set('userId', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "profile"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Reject invalid access token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Protected profile rejects invalid token', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid.postman.token"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/profile",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                "profile"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 - Product Catalog and Inventory",
+      "description": "Creates a temporary product, verifies catalog/image reads and stock updates. The product ID is saved for cart and order tests.",
+      "item": [
+        {
+          "name": "List products",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product list returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Product list is an array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create test product",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.environment.set('productName', `Postman test product ${Date.now()}`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product creation returns 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Created product is returned in data', () => {",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "  pm.expect(body.data.id).to.exist;",
+                  "  pm.expect(body.data.name).to.eql(pm.environment.get('productName'));",
+                  "});",
+                  "pm.environment.set('productId', body.data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"{{productName}}\",\n  \"description\": \"Disposable product created by the Postman integration suite\",\n  \"price\": 19.95,\n  \"stock\": 20,\n  \"category\": \"Postman Test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/products",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get test product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product lookup returns 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Product ID and stock match', () => {",
+                  "  pm.expect(String(body.id)).to.eql(String(pm.environment.get('productId')));",
+                  "  pm.expect(body.stock).to.eql(20);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update stock",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Stock update returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Stock update is reflected', () => pm.expect(pm.response.json().stock).to.eql(20));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"stock\": 20\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/products/{{productId}}/stock",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}",
+                "stock"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List products with images",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Products-with-images returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Response contains products and images', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.products).to.be.an('array');",
+                  "  pm.expect(body.images).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/products/with-images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "with-images"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get test product with images",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Product-with-images returns 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Response matches the test product', () => {",
+                  "  pm.expect(String(body.product.id)).to.eql(String(pm.environment.get('productId')));",
+                  "  pm.expect(body.images).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/products/{{productId}}/with-images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}",
+                "with-images"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List test product images",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Image list returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Image list is an array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/products/{{productId}}/images",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}",
+                "images"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 - Cart and Async Orders",
+      "description": "Runs the saga workflows in sequence. Order checks poll the API while the transactional outbox and Kafka consumers process events.",
+      "item": [
+        {
+          "name": "List orders",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order list returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Order list is an array', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Add product to cart",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Add-to-cart returns 201', () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productId\": {{productId}},\n  \"quantity\": 2\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/cart/add",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cart",
+                "add"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get cart",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cart read returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cart contains the test product', () => {",
+                  "  const rows = pm.response.json();",
+                  "  pm.expect(rows).to.be.an('array');",
+                  "  pm.expect(rows.some(row => String(row.productId) === String(pm.environment.get('productId')))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/cart",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cart"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Create order from cart",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order creation returns 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Order starts in the async workflow', () => {",
+                  "  pm.expect(body.orderId).to.exist;",
+                  "  pm.expect(body.status).to.eql('success');",
+                  "});",
+                  "pm.environment.set('cancelOrderId', body.orderId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shippingAddress\": \"Postman integration test\",\n  \"paymentMethodId\": \"postman-test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Wait for reservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const orderId = pm.environment.get('cancelOrderId');",
+                  "const url = `${pm.environment.get('baseUrl')}/api/orders/${orderId}`;",
+                  "const token = pm.environment.get('accessToken');",
+                  "let attempts = 0;",
+                  "function pollReservation() {",
+                  "  attempts += 1;",
+                  "  pm.sendRequest({ url, method: 'GET', header: { Authorization: `Bearer ${token}` } }, (error, response) => {",
+                  "    if (error) { pm.test('Reservation status is reachable', () => { throw error; }); return; }",
+                  "    if (response.code !== 200) { pm.test('Order lookup returns 200', () => pm.expect(response.code).to.eql(200)); return; }",
+                  "    const order = response.json();",
+                  "    if (order.status === 'RESERVED' || order.status === 'REJECTED' || attempts >= 30) {",
+                  "      pm.test('Kafka reservation completes successfully', () => pm.expect(order.status).to.eql('RESERVED'));",
+                  "      return;",
+                  "    }",
+                  "    setTimeout(pollReservation, 500);",
+                  "  });",
+                  "}",
+                  "pollReservation();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{cancelOrderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{cancelOrderId}}"
+              ]
+            },
+            "description": "Polls the order API up to 30 times at 500 ms intervals until Kafka reservation succeeds or fails."
+          },
+          "response": []
+        },
+        {
+          "name": "Get order items",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order items returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Order items include the test product', () => {",
+                  "  const items = pm.response.json();",
+                  "  pm.expect(items).to.be.an('array').and.not.empty;",
+                  "  pm.expect(items.some(item => String(item.productId) === String(pm.environment.get('productId')))).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orderItems/{{cancelOrderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orderItems",
+                "{{cancelOrderId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Request order cancellation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Cancellation request returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cancellation enters the async workflow', () => pm.expect(pm.response.json().status).to.eql('success'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": {{cancelOrderId}},\n  \"status\": \"Cancelled\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/modify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "modify"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Wait for cancellation and inventory release",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const orderId = pm.environment.get('cancelOrderId');",
+                  "const url = `${pm.environment.get('baseUrl')}/api/orders/${orderId}`;",
+                  "const token = pm.environment.get('accessToken');",
+                  "let attempts = 0;",
+                  "function pollCancellation() {",
+                  "  attempts += 1;",
+                  "  pm.sendRequest({ url, method: 'GET', header: { Authorization: `Bearer ${token}` } }, (error, response) => {",
+                  "    if (error) { pm.test('Cancellation status is reachable', () => { throw error; }); return; }",
+                  "    if (response.code !== 200) { pm.test('Order lookup returns 200', () => pm.expect(response.code).to.eql(200)); return; }",
+                  "    const order = response.json();",
+                  "    if (order.status === 'CANCELLED' || attempts >= 30) {",
+                  "      pm.test('Kafka releases the reservation and cancels the order', () => pm.expect(order.status).to.eql('CANCELLED'));",
+                  "      return;",
+                  "    }",
+                  "    setTimeout(pollCancellation, 500);",
+                  "  });",
+                  "}",
+                  "pollCancellation();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{cancelOrderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{cancelOrderId}}"
+              ]
+            },
+            "description": "Polls until the inventory-released event marks the order CANCELLED."
+          },
+          "response": []
+        },
+        {
+          "name": "Create order for completion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Order creation returns 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Completion test order was created', () => pm.expect(body.orderId).to.exist);",
+                  "pm.environment.set('completeOrderId', body.orderId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"productId\": {{productId}}, \"quantity\": 1 }\n  ],\n  \"shippingAddress\": \"Postman integration test\",\n  \"paymentMethodId\": \"postman-test\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Wait for completion-order reservation",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const orderId = pm.environment.get('completeOrderId');",
+                  "const url = `${pm.environment.get('baseUrl')}/api/orders/${orderId}`;",
+                  "const token = pm.environment.get('accessToken');",
+                  "let attempts = 0;",
+                  "function pollReservation() {",
+                  "  attempts += 1;",
+                  "  pm.sendRequest({ url, method: 'GET', header: { Authorization: `Bearer ${token}` } }, (error, response) => {",
+                  "    if (error) { pm.test('Reservation status is reachable', () => { throw error; }); return; }",
+                  "    if (response.code !== 200) { pm.test('Order lookup returns 200', () => pm.expect(response.code).to.eql(200)); return; }",
+                  "    const order = response.json();",
+                  "    if (order.status === 'RESERVED' || order.status === 'REJECTED' || attempts >= 30) {",
+                  "      pm.test('Kafka reserves inventory for completion test', () => pm.expect(order.status).to.eql('RESERVED'));",
+                  "      return;",
+                  "    }",
+                  "    setTimeout(pollReservation, 500);",
+                  "  });",
+                  "}",
+                  "pollReservation();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{completeOrderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{completeOrderId}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Request order completion",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Completion request returns 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Completion enters the async workflow', () => pm.expect(pm.response.json().status).to.eql('success'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": {{completeOrderId}},\n  \"status\": \"Completed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/modify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "modify"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Wait for inventory commit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const orderId = pm.environment.get('completeOrderId');",
+                  "const url = `${pm.environment.get('baseUrl')}/api/orders/${orderId}`;",
+                  "const token = pm.environment.get('accessToken');",
+                  "let attempts = 0;",
+                  "function pollCompletion() {",
+                  "  attempts += 1;",
+                  "  pm.sendRequest({ url, method: 'GET', header: { Authorization: `Bearer ${token}` } }, (error, response) => {",
+                  "    if (error) { pm.test('Completion status is reachable', () => { throw error; }); return; }",
+                  "    if (response.code !== 200) { pm.test('Order lookup returns 200', () => pm.expect(response.code).to.eql(200)); return; }",
+                  "    const order = response.json();",
+                  "    if (order.status === 'COMPLETED' || attempts >= 30) {",
+                  "      pm.test('Kafka commits inventory and completes the order', () => pm.expect(order.status).to.eql('COMPLETED'));",
+                  "      return;",
+                  "    }",
+                  "    setTimeout(pollCompletion, 500);",
+                  "  });",
+                  "}",
+                  "pollCompletion();"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{completeOrderId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "orders",
+                "{{completeOrderId}}"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 - Cleanup",
+      "description": "Deletes only the temporary product created by this collection. Run after the preceding folders complete successfully.",
+      "item": [
+        {
+          "name": "Delete test product",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Temporary product cleanup returns 200', () => pm.response.to.have.status(200));",
+                  "pm.environment.unset('productId');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": {
+              "raw": "{{baseUrl}}/api/products/{{productId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "products",
+                "{{productId}}"
+              ]
+            },
+            "description": "Deletes the generated test product, not any pre-existing catalog data."
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

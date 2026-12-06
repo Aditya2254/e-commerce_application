@@ -20,12 +20,9 @@ public class GlobalAuthFilter implements GlobalFilter, Ordered {
     private static final Logger log = LoggerFactory.getLogger(GlobalAuthFilter.class);
     private final TokenValidationService tokenValidationService;
     private static final String[] PUBLIC_PATHS = {
-            "/user-service/api/auth/register",
-            "/user-service/api/auth/login",
-            "/user-service/api/auth/refresh",
-            "/user-service/api/auth/validate",
-            "/user-service/api/users/profile",
-            "/product-service/products"
+            "/api/auth/register",
+            "/api/auth/login",
+            "/api/auth/refresh"
     };
 
     public GlobalAuthFilter(TokenValidationService tokenValidationService) {
@@ -41,7 +38,7 @@ public class GlobalAuthFilter implements GlobalFilter, Ordered {
 
         // Skip authentication for public endpoints
         for (String publicPath : PUBLIC_PATHS) {
-            if (path.startsWith(publicPath)) {
+            if (path.equals(publicPath)) {
                 log.debug("Skipping auth for public path: {}", path);
                 return chain.filter(exchange);
             }

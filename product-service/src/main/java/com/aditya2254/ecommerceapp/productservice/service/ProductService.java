@@ -133,9 +133,12 @@ public class ProductService {
      */
     @Transactional
     public Product updateStock(Long id, int stock) {
-        Product product = productRepository.findById(id)
+        Product product = productRepository.findAllByIdForUpdate(List.of(id)).stream()
+                .findFirst()
                 .orElseThrow(ProductNotFoundException::new);
-        
+        if (stock < 0 || stock < product.getReservedQty()) {
+            throw new IllegalArgumentException("Stock cannot be lower than the quantity already reserved");
+        }
         product.setStock(stock);
         return productRepository.save(product);
     }
@@ -153,11 +156,12 @@ public class ProductService {
         Product product = productRepository.findById(productId)
                 .orElseThrow(ProductNotFoundException::new);
         
-        if (product.getStock() < quantity) {
+        int available = product.getStock() - product.getReservedQty();
+        if (available < quantity) {
             throw new com.aditya2254.ecommerceapp.productservice.exceptions.InsufficientStockException();
         }
         
-        product.setStock(product.getStock() - quantity);
+        product.setReservedQty(product.getReservedQty() + quantity);
         productRepository.save(product);
     }
 
@@ -173,7 +177,49 @@ public class ProductService {
         Product product = productRepository.findById(productId)
                 .orElseThrow(ProductNotFoundException::new);
         
-        product.setStock(product.getStock() + quantity);
+        product.setReservedQty(Math.max(0, product.getReservedQty() - quantity));
         productRepository.save(product);
+    }
+
+    /**
+     * Reserve a batch of items atomically. If any reservation fails, roll back all partial reservations.
+     */
+    @Transactional
+    public void reserveBatch(java.util.Map<Long, Integer> items) {
+        java.util.Map<Long, Integer> reservedSoFar = new java.util.HashMap<>();
+        for (var entry : items.entrySet()) {
+            Long productId = entry.getKey();
+            Integer qty = entry.getValue();
+            Product product = productRepository.findById(productId)
+                    .orElseThrow(ProductNotFoundException::new);
+            int available = product.getStock() - product.getReservedQty();
+            if (available < qty) {
+                // rollback previously reserved
+                for (var r : reservedSoFar.entrySet()) {
+                    Product p = productRepository.findById(r.getKey()).orElseThrow(ProductNotFoundException::new);
+                    p.setReservedQty(Math.max(0, p.getReservedQty() - r.getValue()));
+                    productRepository.save(p);
+                }
+                throw new com.aditya2254.ecommerceapp.productservice.exceptions.InsufficientStockException();
+            }
+            product.setReservedQty(product.getReservedQty() + qty);
+            productRepository.save(product);
+            reservedSoFar.put(productId, qty);
+        }
+    }
+
+    /**
+     * Release a batch of reservations (used on rejection/cancel flows).
+     */
+    @Transactional
+    public void releaseBatch(java.util.Map<Long, Integer> items) {
+        for (var entry : items.entrySet()) {
+            Long productId = entry.getKey();
+            Integer qty = entry.getValue();
+            Product product = productRepository.findById(productId)
+                    .orElseThrow(ProductNotFoundException::new);
+            product.setReservedQty(Math.max(0, product.getReservedQty() - qty));
+            productRepository.save(product);
+        }
     }
 }

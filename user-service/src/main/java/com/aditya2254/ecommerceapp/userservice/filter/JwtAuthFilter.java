@@ -77,6 +77,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         final String authHeader = request.getHeader("Authorization");
         final String jwt;
         final String username;
+        final Long userId;
 
         // If the Authorization header is missing or doesn't start with "Bearer ",
         // continue the filter chain without authentication
@@ -90,6 +91,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         // Extract the username from the token
         try {
             username = jwtService.extractUsername(jwt);
+//            userId = Long.valueOf(jwtService.extractAllClaims(jwt).getId());
         } catch (ExpiredJwtException e) {
             throw new TokenExpiredException("Token has expired");
         }

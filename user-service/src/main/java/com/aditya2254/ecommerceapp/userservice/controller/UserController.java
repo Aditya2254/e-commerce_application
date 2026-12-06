@@ -1,6 +1,7 @@
 package com.aditya2254.ecommerceapp.userservice.controller;
 
 import com.aditya2254.ecommerceapp.userservice.dto.UserDTO;
+import com.aditya2254.ecommerceapp.userservice.entity.User;
 import com.aditya2254.ecommerceapp.userservice.service.UserService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -8,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -68,10 +70,21 @@ public class UserController {
             throw new IllegalStateException("User is not authenticated");
         }
 
-        // Extract the username from the authentication object
-        String username = authentication.getName();
+        User userPrincipal = (User) authentication.getPrincipal();
+        Long userId = userPrincipal.getId();
+        String username = userPrincipal.getUsername();
 
-        // Delegate to the UserService to retrieve the user profile
-        return ResponseEntity.ok(userService.getUserProfile(username));
+        // Use cache-first approach to get user profile
+        User user = (User) userService.loadUserByUsername(username);
+
+        UserDTO userDTO = UserDTO.builder()
+                .id(user.getId())
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .roles(user.getAuthorities().stream().map(authority -> authority.getAuthority()).toList())
+                .build();
+
+        return ResponseEntity.ok(userDTO);
+
     }
 }

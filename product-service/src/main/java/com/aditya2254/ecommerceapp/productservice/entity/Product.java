@@ -19,6 +19,9 @@ public class Product {
 
     private int stock;
 
+    // Quantity reserved but not yet finalized (two-phase inventory)
+    private int reservedQty = 0;
+
     private String category;
 
     public Product() {
@@ -70,6 +73,14 @@ public class Product {
 
     public void setCategory(String category) {
         this.category = category;
+    }
+
+    public int getReservedQty() {
+        return reservedQty;
+    }
+
+    public void setReservedQty(int reservedQty) {
+        this.reservedQty = reservedQty;
     }
 
     @Override

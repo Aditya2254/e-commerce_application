@@ -1,0 +1,4 @@
+# Local environment files can contain credentials.
+.env
+secrets.env
+.DS_Store

@@ -1,15 +1,16 @@
 package com.aditya2254.ecommerceapp.userservice.service;
 
-import com.aditya2254.ecommerceapp.userservice.dto.UserDTO;
+import com.aditya2254.ecommerceapp.userservice.dto.CachedUser;
 import com.aditya2254.ecommerceapp.userservice.entity.User;
 import com.aditya2254.ecommerceapp.userservice.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
+import java.util.Optional;
 
 /**
  * Service class for handling user-related operations.
@@ -28,12 +29,14 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class UserService implements UserDetailsService {
 
     /**
      * Repository for accessing user data in the database.
      */
     private final UserRepository userRepository;
+    private final UserCacheService userCacheService;
 
     /**
      * Loads a user by their username.
@@ -50,30 +53,77 @@ public class UserService implements UserDetailsService {
      */
     @Override
     public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
-        return userRepository.findByUsername(username)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+
+        // Create UserPrincipal (without password)
+        Optional<CachedUser> cachedUser = userCacheService.getCachedUserPrincipal(username);
+
+        if (cachedUser.isPresent()) {
+            log.debug("Returning cached user for username: {}", username);
+            CachedUser cached = cachedUser.get();
+            return User.builder()
+                    .id(cached.getId())
+                    .username(cached.getUsername())
+                    .password(cached.getPassword())
+                    .email(cached.getEmail())
+                    .role(cached.getRole())
+                    .build();
+        }
+        log.debug("Cache miss - fetching user profile from database for userName: {}", username);
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new UsernameNotFoundException("User not found: " + username));
+
+        // Cache the user profile
+        userCacheService.cacheUserPrincipal(username, user);
+
+        return user;
     }
 
     /**
-     * Retrieves a user's profile information.
-     * 
-     * This method finds a user by their username and converts their information
-     * into a UserProfileResponse DTO, which contains only the information that
-     * is safe to expose to clients.
-     * 
-     * @param username the username of the user whose profile to retrieve
-     * @return a UserProfileResponse containing the user's profile information
-     * @throws UsernameNotFoundException if the user is not found
+     * Retrieves the user profile for a given user ID.
+     *
+     * This method first checks the cache for the user profile. If found, it returns
+     * the cached profile. If not found in the cache, it fetches the user from the
+     * database and caches the profile for future requests.
+     *
+     * @param userId the ID of the user whose profile is to be retrieved
+     * @return the User entity containing the user's profile information
      */
-    public UserDTO getUserProfile(String username) {
-        User user = userRepository.findByUsername(username)
-                .orElseThrow(() -> new UsernameNotFoundException("User not found"));
+    public User loadUserById(Long userId) {
+        // Try cache first
+        Optional<CachedUser> cachedUser = userCacheService.getCachedUser(userId);
+        if (cachedUser.isPresent()) {
+            log.debug("Returning cached user profile for userId: {}", userId);
+            CachedUser cached = cachedUser.get();
 
-        return UserDTO.builder()
-                .id(user.getId())
-                .username(user.getUsername())
-                .email(user.getEmail())
-                .roles(List.of(user.getRole().name()))
-                .build();
+            // Convert CachedUser back to User entity
+            return User.builder()
+                    .id(cached.getId())
+                    .username(cached.getUsername())
+                    .email(cached.getEmail())
+                    .role(cached.getRole())
+                    .build();
+        }
+
+        // Cache miss - fetch from database
+        log.debug("Cache miss - fetching user profile from database for userId: {}", userId);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new RuntimeException("User not found with id: " + userId));
+
+        // Cache the user profile
+        userCacheService.cacheUser(userId, user);
+
+        return user;
     }
+
+
+    public User updateUser(User user) {
+        User updatedUser = userRepository.save(user);
+
+        // Invalidate cache after update
+        userCacheService.invalidateUser(user.getId(), user.getUsername());
+
+        return updatedUser;
+    }
+
+
 }
