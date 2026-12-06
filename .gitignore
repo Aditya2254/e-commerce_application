@@ -2,3 +2,6 @@
 .env
 secrets.env
 .DS_Store
+
+# MinIO manages these internal metadata files; do not track them as product assets.
+/minIO/product-images/.minio.sys/
