@@ -116,6 +116,7 @@ cd cloud-gateway && ./mvnw spring-boot:run
 ```
 
 The second and subsequent commands each run in a new terminal. Start dependencies before application services; start the gateway last. Eureka is available at `http://localhost:8761`, and client traffic goes to `http://localhost:8150`.
+The IntelliJ `local` profile uses MySQL at `localhost:3307`, matching `docker-compose.local.yaml`; it reads local passwords and JWT/MinIO/Redis secrets from the corresponding files in `secrets/`. Set `MYSQL_DATABASE` and `MYSQL_USER` in the run configuration as needed. Containerized services continue to connect to MySQL on the Compose network at `mysql-db:3306`.
 
 ## Run with Docker Compose
 
